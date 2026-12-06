@@ -1,6 +1,9 @@
 # Next Word Prediction Using RNN
 
-An academic deep learning project that trains a **SimpleRNN** next-word prediction model in Python (TensorFlow/Keras), converts the trained network to **TensorFlow.js**, and runs real-time inference directly inside the web browser for static deployment on **GitHub Pages**—with no backend server required.
+An academic deep learning project that trains a **SimpleRNN** next-word prediction model in Python (TensorFlow/Keras) and provides **two deployment options** from the same trained model:
+
+1. **GitHub Pages Static Web App** (`index.html`, `style.css`, `script.js`, `model/`) powered by **TensorFlow.js** directly in the browser.
+2. **Streamlit Python Web App** (`app.py`) powered by the saved Keras SimpleRNN model (`next_word_rnn_model.h5`).
 
 ## Project Overview
 
@@ -22,16 +25,17 @@ An academic deep learning project that trains a **SimpleRNN** next-word predicti
 Next-Word-Prediction-RNN/
 ├── next_word_prediction.csv   # Training dataset (Text column)
 ├── train.py                   # Python training, plotting, tokenizer & TF.js export
+├── app.py                     # Streamlit Python web application
 ├── next_word_rnn_model.h5     # Saved Keras SimpleRNN model
 ├── training_accuracy.png      # Training & validation accuracy/loss plot
 ├── tokenizer.json             # Exported vocabulary, word_index, and max_sequence_len
 ├── model/                     # TensorFlow.js converted model (model.json + .bin)
-├── index.html                 # Responsive academic web interface
+├── index.html                 # GitHub Pages static web interface
 ├── style.css                  # Blue-and-white theme styles
 ├── script.js                  # Browser preprocessing & TensorFlow.js prediction
 ├── requirements.txt           # Python dependencies
 ├── .gitignore                 # Ignored temporary/environment files
-└── README.md                  # Documentation & local/GitHub Pages instructions
+└── README.md                  # Documentation & local/deployment instructions
 ```
 
 ## Running Locally
@@ -58,7 +62,17 @@ This generates:
 - `tokenizer.json`
 - `model/model.json` and `model/group1-shard1of1.bin`
 
-### 2. Run the Web Application Locally
+### 2. Run the Streamlit Web Application Locally
+
+Ensure dependencies are installed (`pip install -r requirements.txt`), then start Streamlit from the project root:
+
+```bash
+streamlit run app.py
+```
+
+Streamlit will open the local app (typically at `http://localhost:8501`), using `next_word_rnn_model.h5` and `tokenizer.json` directly.
+
+### 3. Run the Static TensorFlow.js Website Locally (GitHub Pages Preview)
 
 Because browsers block `fetch()` requests to local JSON/model files over `file://`, start a local static server from the project root:
 

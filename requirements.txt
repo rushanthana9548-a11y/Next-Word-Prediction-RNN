@@ -1,6 +1,8 @@
+streamlit>=1.49.0
 tensorflow>=2.20.0
 tf_keras>=2.20.0
-tensorflowjs>=4.22.0
 numpy>=1.26.0
 pandas>=2.0.0
 matplotlib>=3.8.0
+# Optional (only needed when re-running train.py for Keras -> TF.js export):
+# tensorflowjs==4.22.0
