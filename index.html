@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Next Word Prediction Using RNN</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%231d4ed8'/><text x='32' y='41' text-anchor='middle' font-family='Arial,sans-serif' font-size='22' font-weight='bold' fill='white'>RNN</text></svg>" />
+  <link rel="stylesheet" href="./style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js" defer></script>
+  <script src="./script.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-content">
+      <div class="badge-row">
+        <span class="academic-badge">Deep Learning Academic Project</span>
+        <span id="modelStatus" class="status-pill status-loading" role="status" aria-live="polite">
+          <span class="status-dot"></span>
+          <span id="modelStatusText">Loading SimpleRNN model...</span>
+        </span>
+      </div>
+      <h1>Next Word Prediction Using RNN</h1>
+      <p class="subtitle">
+        A client-side sequence prediction application powered by a trained Keras
+        <strong>SimpleRNN</strong> neural network, converted to <strong>TensorFlow.js</strong>
+        for direct execution inside your web browser.
+      </p>
+    </div>
+  </header>
+
+  <main class="container main-grid">
+    <section class="card input-card" aria-labelledby="inputHeading">
+      <div class="card-header">
+        <h2 id="inputHeading">Enter Input Sentence</h2>
+        <span class="helper-hint" id="vocabInfo">Initializing vocabulary...</span>
+      </div>
+
+      <label for="sentenceInput" class="sr-only">Input sentence for next word prediction</label>
+      <textarea
+        id="sentenceInput"
+        class="text-input"
+        rows="4"
+        placeholder="Type a partial sentence here (e.g., A SimpleRNN model analyzes natural)..."
+        aria-describedby="inputHelp"
+      ></textarea>
+      <p id="inputHelp" class="input-help">
+        Tip: Enter an incomplete sentence and click <strong>Predict Next Word</strong> or press
+        <span style="white-space: nowrap;"><kbd>Ctrl</kbd> + <kbd>Enter</kbd>.</span>
+      </p>
+
+      <div class="examples-bar">
+        <span class="examples-label">Try sample prompts:</span>
+        <button type="button" class="chip-btn" data-sample="A SimpleRNN model analyzes natural">
+          A SimpleRNN model analyzes natural
+        </button>
+        <button type="button" class="chip-btn" data-sample="While developing software, the user">
+          While developing software, the user
+        </button>
+        <button type="button" class="chip-btn" data-sample="Today, a machine learning model">
+          Today, a machine learning model
+        </button>
+      </div>
+
+      <div id="errorBox" class="error-banner" role="alert" hidden></div>
+
+      <div class="button-row">
+        <button type="button" id="predictBtn" class="btn btn-primary" disabled>
+          <span class="btn-label">Predict Next Word</span>
+        </button>
+        <button type="button" id="clearBtn" class="btn btn-secondary">
+          Clear
+        </button>
+      </div>
+
+      <div id="loadingIndicator" class="loading-row" role="status" aria-live="polite" hidden>
+        <span class="spinner" aria-hidden="true"></span>
+        <span>Running SimpleRNN inference in browser...</span>
+      </div>
+    </section>
+
+    <section class="card output-card" aria-labelledby="outputHeading">
+      <div class="card-header">
+        <h2 id="outputHeading">Prediction Result</h2>
+        <span id="inferenceMeta" class="meta-tag">Browser Inference</span>
+      </div>
+
+      <div id="resultPlaceholder" class="result-placeholder">
+        <div class="placeholder-icon" aria-hidden="true">RNN</div>
+        <p>Your predicted next word and confidence breakdown will appear here.</p>
+      </div>
+
+      <div id="resultContent" class="result-content" hidden>
+        <div class="predicted-word-box">
+          <span class="result-label">Predicted Next Word</span>
+          <div id="predictedWord" class="predicted-word">—</div>
+          <div class="confidence-row">
+            <span>Confidence:</span>
+            <strong id="predictedConfidence">0.00%</strong>
+          </div>
+        </div>
+
+        <div class="sentence-preview">
+          <span class="preview-label">Completed Phrase Preview</span>
+          <p id="completedSentence" class="preview-text"></p>
+        </div>
+
+        <div class="candidates-section">
+          <span class="preview-label">Top Candidate Words</span>
+          <ul id="topCandidates" class="candidates-list"></ul>
+        </div>
+
+        <div id="unknownWarning" class="warning-note" hidden></div>
+      </div>
+    </section>
+
+    <section class="card info-card full-width" aria-labelledby="archHeading">
+      <h2 id="archHeading">Model Architecture &amp; Pipeline</h2>
+      <div class="pipeline-grid">
+        <div class="pipeline-step">
+          <span class="step-num">01</span>
+          <h3>Text Preprocessing</h3>
+          <p>Lowercasing, punctuation filtering, N-gram sequence generation, and pre-padding matched identically between Python and JavaScript.</p>
+        </div>
+        <div class="pipeline-step">
+          <span class="step-num">02</span>
+          <h3>SimpleRNN Network</h3>
+          <p>Embedding layer (128 dims), SimpleRNN layer (128 units), and Dense Softmax output trained with Adam &amp; sparse categorical crossentropy.</p>
+        </div>
+        <div class="pipeline-step">
+          <span class="step-num">03</span>
+          <h3>TensorFlow.js Execution</h3>
+          <p>Trained weights exported to <code>./model/model.json</code> and executed 100% client-side with zero backend server required.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-content">
+      <p>Next Word Prediction Using RNN &middot; SimpleRNN + TensorFlow.js &middot; Static GitHub Pages Ready</p>
+    </div>
+  </footer>
+</body>
+</html>
