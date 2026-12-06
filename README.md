@@ -8,6 +8,13 @@ An academic deep learning project that trains a **SimpleRNN** next-word predicti
 - **Training Setup**: Adam optimizer, `sparse_categorical_crossentropy` loss, `100` epochs, batch size `16`, validation split `0.1`
 - **Dataset**: `next_word_prediction.csv` (`Text` column, 6,000 sentences)
 - **Browser Execution**: TensorFlow.js (`@tensorflow/tfjs@4.22.0`) loads `./model/model.json` and `./tokenizer.json` directly on the client.
+- **Web Features**:
+  - Top 5 next-word predictions with individual confidence percentages and probability bars
+  - Live word and character counters
+  - Interactive sample sentence buttons
+  - Prediction history with local persistence and one-click re-prediction
+  - Copy Prediction button, Clear All reset, and Light/Dark mode toggle
+  - Responsive academic blue-and-white interface for desktop and mobile
 
 ## Project File Structure
 

@@ -2,18 +2,31 @@
 
 const MODEL_URL = "./model/model.json";
 const TOKENIZER_URL = "./tokenizer.json";
+const TOP_K_PREDICTIONS = 5;
+const MAX_HISTORY_ITEMS = 10;
+const THEME_STORAGE_KEY = "rnn_theme_v1";
+const HISTORY_STORAGE_KEY = "rnn_prediction_history_v1";
 
 let rnnModel = null;
 let tokenizerConfig = null;
 let filterRegex = null;
+let lastPredictedWord = "";
+let copyFeedbackTimer = null;
+let predictionHistory = [];
 
 const elements = {
   modelStatus: document.getElementById("modelStatus"),
   modelStatusText: document.getElementById("modelStatusText"),
+  themeToggle: document.getElementById("themeToggle"),
+  themeIcon: document.getElementById("themeIcon"),
+  themeLabel: document.getElementById("themeLabel"),
   vocabInfo: document.getElementById("vocabInfo"),
   sentenceInput: document.getElementById("sentenceInput"),
+  wordCount: document.getElementById("wordCount"),
+  charCount: document.getElementById("charCount"),
   predictBtn: document.getElementById("predictBtn"),
-  clearBtn: document.getElementById("clearBtn"),
+  clearAllBtn: document.getElementById("clearAllBtn"),
+  copyBtn: document.getElementById("copyBtn"),
   loadingIndicator: document.getElementById("loadingIndicator"),
   errorBox: document.getElementById("errorBox"),
   resultPlaceholder: document.getElementById("resultPlaceholder"),
@@ -24,6 +37,10 @@ const elements = {
   topCandidates: document.getElementById("topCandidates"),
   unknownWarning: document.getElementById("unknownWarning"),
   inferenceMeta: document.getElementById("inferenceMeta"),
+  historyCount: document.getElementById("historyCount"),
+  clearHistoryBtn: document.getElementById("clearHistoryBtn"),
+  historyEmpty: document.getElementById("historyEmpty"),
+  historyList: document.getElementById("historyList"),
 };
 
 function escapeRegExp(str) {
@@ -33,6 +50,65 @@ function escapeRegExp(str) {
 function buildFilterRegex(filters) {
   const escaped = Array.from(filters).map(escapeRegExp).join("");
   return new RegExp(`[${escaped}]`, "g");
+}
+
+function safeStorageGet(key) {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function safeStorageSet(key, value) {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Ignore storage quota or privacy-mode errors
+  }
+}
+
+function safeStorageRemove(key) {
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function applyTheme(theme) {
+  const resolved = theme === "dark" ? "dark" : "light";
+  document.documentElement.setAttribute("data-theme", resolved);
+  const isDark = resolved === "dark";
+  elements.themeToggle.setAttribute("aria-pressed", String(isDark));
+  elements.themeToggle.setAttribute("aria-label", isDark ? "Switch to light mode" : "Switch to dark mode");
+  elements.themeIcon.innerHTML = isDark ? "&#9728;" : "&#9790;";
+  elements.themeLabel.textContent = isDark ? "Light Mode" : "Dark Mode";
+}
+
+function initTheme() {
+  const saved = safeStorageGet(THEME_STORAGE_KEY);
+  if (saved === "dark" || saved === "light") {
+    applyTheme(saved);
+  } else {
+    applyTheme("light");
+  }
+}
+
+function toggleTheme() {
+  const current = document.documentElement.getAttribute("data-theme");
+  const next = current === "dark" ? "light" : "dark";
+  applyTheme(next);
+  safeStorageSet(THEME_STORAGE_KEY, next);
+}
+
+function updateCounters() {
+  const text = elements.sentenceInput.value;
+  const trimmed = text.trim();
+  const words = trimmed ? trimmed.split(/\s+/).length : 0;
+  const chars = text.length;
+  elements.wordCount.textContent = `${words} ${words === 1 ? "word" : "words"}`;
+  elements.charCount.textContent = `${chars} ${chars === 1 ? "character" : "characters"}`;
 }
 
 function setStatus(state, message) {
@@ -54,7 +130,17 @@ function clearError() {
 function setLoading(isLoading) {
   elements.loadingIndicator.hidden = !isLoading;
   elements.predictBtn.disabled = isLoading || !rnnModel || !tokenizerConfig;
-  elements.clearBtn.disabled = isLoading;
+  elements.clearAllBtn.disabled = isLoading;
+}
+
+function resetCopyButton() {
+  if (copyFeedbackTimer) {
+    clearTimeout(copyFeedbackTimer);
+    copyFeedbackTimer = null;
+  }
+  elements.copyBtn.classList.remove("copied");
+  elements.copyBtn.textContent = "Copy Prediction";
+  elements.copyBtn.disabled = !lastPredictedWord;
 }
 
 /**
@@ -104,14 +190,118 @@ function preprocessText(rawText) {
   };
 }
 
-function renderPredictionResult(rawText, topPredictions, unknownWords, elapsedMs) {
+function loadHistory() {
+  const raw = safeStorageGet(HISTORY_STORAGE_KEY);
+  if (!raw) {
+    predictionHistory = [];
+    return;
+  }
+  try {
+    const parsed = JSON.parse(raw);
+    predictionHistory = Array.isArray(parsed) ? parsed.slice(0, MAX_HISTORY_ITEMS) : [];
+  } catch {
+    predictionHistory = [];
+  }
+}
+
+function saveHistory() {
+  safeStorageSet(HISTORY_STORAGE_KEY, JSON.stringify(predictionHistory));
+}
+
+function renderHistory() {
+  const count = predictionHistory.length;
+  elements.historyCount.textContent = `${count} ${count === 1 ? "entry" : "entries"}`;
+  elements.clearHistoryBtn.disabled = count === 0;
+
+  if (count === 0) {
+    elements.historyEmpty.hidden = false;
+    elements.historyList.hidden = true;
+    elements.historyList.textContent = "";
+    return;
+  }
+
+  elements.historyEmpty.hidden = true;
+  elements.historyList.hidden = false;
+  elements.historyList.textContent = "";
+
+  for (const entry of predictionHistory) {
+    const li = document.createElement("li");
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "history-item";
+    btn.title = "Click to load this sentence and re-predict";
+
+    const topRow = document.createElement("div");
+    topRow.className = "history-item-top";
+
+    const badge = document.createElement("span");
+    badge.className = "history-prediction-badge";
+    badge.textContent = `${entry.word} (${entry.confidence})`;
+
+    const timeEl = document.createElement("span");
+    timeEl.className = "history-time";
+    timeEl.textContent = entry.time;
+
+    const sentenceEl = document.createElement("div");
+    sentenceEl.className = "history-sentence";
+    sentenceEl.textContent = entry.sentence;
+
+    topRow.appendChild(badge);
+    topRow.appendChild(timeEl);
+    btn.appendChild(topRow);
+    btn.appendChild(sentenceEl);
+
+    btn.addEventListener("click", () => {
+      elements.sentenceInput.value = entry.sentence;
+      updateCounters();
+      clearError();
+      if (rnnModel && tokenizerConfig) {
+        handlePredict();
+      }
+    });
+
+    li.appendChild(btn);
+    elements.historyList.appendChild(li);
+  }
+}
+
+function addHistoryEntry(sentence, word, confidenceText) {
+  const now = new Date();
+  const timeLabel = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+  predictionHistory.unshift({
+    sentence: sentence.trim(),
+    word,
+    confidence: confidenceText,
+    time: timeLabel,
+  });
+
+  if (predictionHistory.length > MAX_HISTORY_ITEMS) {
+    predictionHistory = predictionHistory.slice(0, MAX_HISTORY_ITEMS);
+  }
+
+  saveHistory();
+  renderHistory();
+}
+
+function clearHistoryOnly() {
+  predictionHistory = [];
+  safeStorageRemove(HISTORY_STORAGE_KEY);
+  renderHistory();
+}
+
+function renderPredictionResult(rawText, topPredictions, unknownWords, usedBaseline, elapsedMs) {
   const best = topPredictions[0];
+  const bestConfText = `${(best.prob * 100).toFixed(2)}%`;
+
+  lastPredictedWord = best.word;
+  resetCopyButton();
 
   elements.resultPlaceholder.hidden = true;
   elements.resultContent.hidden = false;
 
   elements.predictedWord.textContent = best.word;
-  elements.predictedConfidence.textContent = `${(best.prob * 100).toFixed(2)}%`;
+  elements.predictedConfidence.textContent = bestConfText;
   elements.inferenceMeta.textContent = `${elapsedMs.toFixed(1)} ms`;
 
   // Safely build completed phrase preview without innerHTML injection
@@ -124,9 +314,13 @@ function renderPredictionResult(rawText, topPredictions, unknownWords, elapsedMs
   elements.completedSentence.appendChild(predictedSpan);
 
   elements.topCandidates.textContent = "";
-  for (const item of topPredictions) {
+  topPredictions.forEach((item, index) => {
     const li = document.createElement("li");
-    li.className = "candidate-item";
+    li.className = index === 0 ? "candidate-item is-top" : "candidate-item";
+
+    const rankEl = document.createElement("span");
+    rankEl.className = "candidate-rank";
+    rankEl.textContent = `#${index + 1}`;
 
     const wordEl = document.createElement("span");
     wordEl.className = "candidate-word";
@@ -143,13 +337,19 @@ function renderPredictionResult(rawText, topPredictions, unknownWords, elapsedMs
     fill.style.width = `${Math.max(2, Math.min(100, item.prob * 100)).toFixed(1)}%`;
     track.appendChild(fill);
 
+    li.appendChild(rankEl);
     li.appendChild(wordEl);
     li.appendChild(probEl);
     li.appendChild(track);
     elements.topCandidates.appendChild(li);
-  }
+  });
 
-  if (unknownWords.length > 0) {
+  if (usedBaseline) {
+    const uniqueUnknown = Array.from(new Set(unknownWords));
+    elements.unknownWarning.textContent =
+      `None of the entered words (${uniqueUnknown.join(", ")}) are in the 159-word training vocabulary. Showing the SimpleRNN model's baseline prediction; add words like "model", "neural", "python", or "data" for context-specific results.`;
+    elements.unknownWarning.hidden = false;
+  } else if (unknownWords.length > 0) {
     const uniqueUnknown = Array.from(new Set(unknownWords));
     elements.unknownWarning.textContent =
       `Ignored out-of-vocabulary word(s): ${uniqueUnknown.join(", ")}. Prediction used the remaining known words.`;
@@ -158,6 +358,8 @@ function renderPredictionResult(rawText, topPredictions, unknownWords, elapsedMs
     elements.unknownWarning.textContent = "";
     elements.unknownWarning.hidden = true;
   }
+
+  addHistoryEntry(rawText, best.word, bestConfText);
 }
 
 async function handlePredict() {
@@ -183,15 +385,9 @@ async function handlePredict() {
     return;
   }
 
-  if (knownTokens.length === 0) {
-    showError(
-      `None of the entered words (${words.join(", ")}) appear in the trained vocabulary. Try words like "model", "python", "neural", or a sample prompt above.`
-    );
-    return;
-  }
+  const usedBaseline = knownTokens.length === 0;
 
   setLoading(true);
-  // Yield a frame so the loading indicator paints before synchronous tensor ops
   await new Promise((resolve) => requestAnimationFrame(resolve));
 
   try {
@@ -212,14 +408,14 @@ async function handlePredict() {
     }
 
     candidates.sort((a, b) => b.prob - a.prob);
-    const topPredictions = candidates.slice(0, 3);
+    const topPredictions = candidates.slice(0, TOP_K_PREDICTIONS);
 
     if (topPredictions.length === 0) {
       showError("No valid vocabulary prediction could be produced.");
       return;
     }
 
-    renderPredictionResult(rawText, topPredictions, unknownWords, elapsedMs);
+    renderPredictionResult(rawText, topPredictions, unknownWords, usedBaseline, elapsedMs);
   } catch (err) {
     console.error("Prediction failed:", err);
     showError(`Prediction failed: ${err.message || "Unexpected TensorFlow.js error."}`);
@@ -228,13 +424,48 @@ async function handlePredict() {
   }
 }
 
-function handleClear() {
+async function handleCopyPrediction() {
+  if (!lastPredictedWord) return;
+
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      await navigator.clipboard.writeText(lastPredictedWord);
+    } else {
+      const temp = document.createElement("textarea");
+      temp.value = lastPredictedWord;
+      temp.setAttribute("readonly", "");
+      temp.style.position = "fixed";
+      temp.style.opacity = "0";
+      document.body.appendChild(temp);
+      temp.select();
+      document.execCommand("copy");
+      document.body.removeChild(temp);
+    }
+
+    if (copyFeedbackTimer) clearTimeout(copyFeedbackTimer);
+    elements.copyBtn.classList.add("copied");
+    elements.copyBtn.textContent = `Copied "${lastPredictedWord}"!`;
+    copyFeedbackTimer = setTimeout(() => {
+      resetCopyButton();
+    }, 1800);
+  } catch (err) {
+    console.error("Copy failed:", err);
+    showError("Unable to copy prediction to clipboard in this browser.");
+  }
+}
+
+function handleClearAll() {
   clearError();
   elements.sentenceInput.value = "";
+  updateCounters();
+  lastPredictedWord = "";
+  resetCopyButton();
   elements.resultContent.hidden = true;
   elements.resultPlaceholder.hidden = false;
+  elements.unknownWarning.textContent = "";
   elements.unknownWarning.hidden = true;
   elements.inferenceMeta.textContent = "Browser Inference";
+  clearHistoryOnly();
   elements.sentenceInput.focus();
 }
 
@@ -275,8 +506,18 @@ async function initApp() {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+  initTheme();
+  loadHistory();
+  renderHistory();
+  updateCounters();
+  resetCopyButton();
+
+  elements.themeToggle.addEventListener("click", toggleTheme);
+  elements.sentenceInput.addEventListener("input", updateCounters);
   elements.predictBtn.addEventListener("click", handlePredict);
-  elements.clearBtn.addEventListener("click", handleClear);
+  elements.clearAllBtn.addEventListener("click", handleClearAll);
+  elements.copyBtn.addEventListener("click", handleCopyPrediction);
+  elements.clearHistoryBtn.addEventListener("click", clearHistoryOnly);
 
   elements.sentenceInput.addEventListener("keydown", (event) => {
     if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
@@ -288,6 +529,7 @@ document.addEventListener("DOMContentLoaded", () => {
   document.querySelectorAll(".chip-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       elements.sentenceInput.value = btn.getAttribute("data-sample") || "";
+      updateCounters();
       clearError();
       if (rnnModel && tokenizerConfig) {
         handlePredict();

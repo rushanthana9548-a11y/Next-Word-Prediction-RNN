@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -14,10 +14,22 @@
     <div class="container header-content">
       <div class="badge-row">
         <span class="academic-badge">Deep Learning Academic Project</span>
-        <span id="modelStatus" class="status-pill status-loading" role="status" aria-live="polite">
-          <span class="status-dot"></span>
-          <span id="modelStatusText">Loading SimpleRNN model...</span>
-        </span>
+        <div class="header-controls">
+          <span id="modelStatus" class="status-pill status-loading" role="status" aria-live="polite">
+            <span class="status-dot"></span>
+            <span id="modelStatusText">Loading SimpleRNN model...</span>
+          </span>
+          <button
+            type="button"
+            id="themeToggle"
+            class="theme-toggle-btn"
+            aria-pressed="false"
+            aria-label="Switch to dark mode"
+          >
+            <span id="themeIcon" aria-hidden="true">&#9790;</span>
+            <span id="themeLabel">Dark Mode</span>
+          </button>
+        </div>
       </div>
       <h1>Next Word Prediction Using RNN</h1>
       <p class="subtitle">
@@ -43,13 +55,20 @@
         placeholder="Type a partial sentence here (e.g., A SimpleRNN model analyzes natural)..."
         aria-describedby="inputHelp"
       ></textarea>
-      <p id="inputHelp" class="input-help">
-        Tip: Enter an incomplete sentence and click <strong>Predict Next Word</strong> or press
-        <span style="white-space: nowrap;"><kbd>Ctrl</kbd> + <kbd>Enter</kbd>.</span>
-      </p>
 
-      <div class="examples-bar">
-        <span class="examples-label">Try sample prompts:</span>
+      <div class="input-meta-row">
+        <p id="inputHelp" class="input-help">
+          Tip: Click <strong>Predict Next Word</strong> or press
+          <span style="white-space: nowrap;"><kbd>Ctrl</kbd> + <kbd>Enter</kbd>.</span>
+        </p>
+        <div class="counters-bar" aria-live="polite">
+          <span id="wordCount" class="counter-pill">0 words</span>
+          <span id="charCount" class="counter-pill">0 characters</span>
+        </div>
+      </div>
+
+      <div class="examples-bar" aria-label="Sample sentence buttons">
+        <span class="examples-label">Sample sentences:</span>
         <button type="button" class="chip-btn" data-sample="A SimpleRNN model analyzes natural">
           A SimpleRNN model analyzes natural
         </button>
@@ -59,6 +78,12 @@
         <button type="button" class="chip-btn" data-sample="Today, a machine learning model">
           Today, a machine learning model
         </button>
+        <button type="button" class="chip-btn" data-sample="a neural network during the development">
+          a neural network during the development
+        </button>
+        <button type="button" class="chip-btn" data-sample="In a web">
+          In a web
+        </button>
       </div>
 
       <div id="errorBox" class="error-banner" role="alert" hidden></div>
@@ -67,8 +92,8 @@
         <button type="button" id="predictBtn" class="btn btn-primary" disabled>
           <span class="btn-label">Predict Next Word</span>
         </button>
-        <button type="button" id="clearBtn" class="btn btn-secondary">
-          Clear
+        <button type="button" id="clearAllBtn" class="btn btn-secondary">
+          Clear All
         </button>
       </div>
 
@@ -86,16 +111,21 @@
 
       <div id="resultPlaceholder" class="result-placeholder">
         <div class="placeholder-icon" aria-hidden="true">RNN</div>
-        <p>Your predicted next word and confidence breakdown will appear here.</p>
+        <p>Your predicted next word, confidence scores, and Top 5 probabilities will appear here.</p>
       </div>
 
       <div id="resultContent" class="result-content" hidden>
         <div class="predicted-word-box">
-          <span class="result-label">Predicted Next Word</span>
+          <span class="result-label">Top Predicted Next Word</span>
           <div id="predictedWord" class="predicted-word">—</div>
           <div class="confidence-row">
             <span>Confidence:</span>
             <strong id="predictedConfidence">0.00%</strong>
+          </div>
+          <div class="result-actions">
+            <button type="button" id="copyBtn" class="btn btn-copy" disabled>
+              Copy Prediction
+            </button>
           </div>
         </div>
 
@@ -105,12 +135,29 @@
         </div>
 
         <div class="candidates-section">
-          <span class="preview-label">Top Candidate Words</span>
+          <span class="preview-label">Top 5 Next-Word Predictions</span>
           <ul id="topCandidates" class="candidates-list"></ul>
         </div>
 
         <div id="unknownWarning" class="warning-note" hidden></div>
       </div>
+    </section>
+
+    <section class="card history-card full-width" aria-labelledby="historyHeading">
+      <div class="card-header">
+        <div class="history-title-group">
+          <h2 id="historyHeading">Prediction History</h2>
+          <span id="historyCount" class="helper-hint">0 entries</span>
+        </div>
+        <button type="button" id="clearHistoryBtn" class="btn btn-ghost" disabled>
+          Clear History
+        </button>
+      </div>
+
+      <div id="historyEmpty" class="history-empty">
+        No predictions yet. Run a prediction or click a sample sentence to record history.
+      </div>
+      <ul id="historyList" class="history-list" hidden></ul>
     </section>
 
     <section class="card info-card full-width" aria-labelledby="archHeading">
